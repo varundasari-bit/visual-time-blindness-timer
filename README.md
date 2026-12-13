@@ -1,20 +1,23 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Visual Time Anchor
 
-# Run and deploy your AI Studio app
+A local visual focus timer for ADHD and time blindness. The app includes visual timer vessels, focus sessions, gentle alerts, and an offline-first session journal.
 
-This contains everything you need to run your app locally.
+## Run locally
 
-View your app in AI Studio: https://ai.studio/apps/71f97a00-35cf-46bb-bb22-3152b5d5a465
-
-## Run Locally
-
-**Prerequisites:**  Node.js
-
+**Prerequisite:** Node.js
 
 1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+
+   ```sh
+   npm install
+   ```
+
+2. Start the local server:
+
+   ```sh
+   npm run dev
+   ```
+
+3. Open [http://localhost:3000](http://localhost:3000).
+
+The timer works locally without API keys or cloud setup. Focus sessions are stored in the local `data/focus.db` SQLite database.

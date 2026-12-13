@@ -1,6 +1,0 @@
-{
-  "name": "Visual Time-Blindness Timer",
-  "description": "A sensory, distraction-free visual timer designed for ADHD and time blindness, featuring fluid draining vessels, color cues, interval chimes, and a tactile visual duration scrubber.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

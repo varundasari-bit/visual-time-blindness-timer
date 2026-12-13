@@ -1,0 +1,222 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-outfit: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@keyframes breathe {
+  0%, 100% {
+    transform: scale(1) translateY(0px);
+  }
+  50% {
+    transform: scale(1.06) translateY(-2px);
+  }
+}
+
+@keyframes gentleHop {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/* 12-Principle Classical CSS Animations for The Atomic Chronometer Mascot */
+@keyframes mascotIdleBody {
+  0%, 100% {
+    transform: translateY(0px) scaleX(1) scaleY(1) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-3px) scaleX(0.985) scaleY(1.015) rotate(-0.8deg);
+  }
+  50% {
+    transform: translateY(1px) scaleX(1.015) scaleY(0.985) rotate(0deg);
+  }
+  75% {
+    transform: translateY(-2.5px) scaleX(0.99) scaleY(1.01) rotate(0.8deg);
+  }
+}
+
+@keyframes mascotArmSwayLeft {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-6deg);
+  }
+}
+
+@keyframes mascotArmSwayRight {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes mascotSquashPop {
+  0% {
+    transform: scale(1, 1) translateY(0);
+  }
+  22% {
+    transform: scale(1.1, 0.88) translateY(8px);
+  }
+  52% {
+    transform: scale(0.92, 1.09) translateY(-10px);
+  }
+  78% {
+    transform: scale(1.03, 0.97) translateY(2px);
+  }
+  100% {
+    transform: scale(1, 1) translateY(0);
+  }
+}
+
+@keyframes mascotCelebrationHop {
+  0%, 100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  18% {
+    transform: translateY(6px) scale(1.08, 0.91);
+  }
+  48% {
+    transform: translateY(-18px) scale(0.94, 1.07);
+  }
+  74% {
+    transform: translateY(4px) scale(1.05, 0.95);
+  }
+}
+
+@keyframes mascotPausedRest {
+  0%, 100% {
+    transform: translateY(3px) scale(1.02, 0.98);
+  }
+  50% {
+    transform: translateY(5px) scale(1.035, 0.965);
+  }
+}
+
+@keyframes mascotFootTap {
+  0%, 100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  45% {
+    transform: rotate(-10deg) translateY(-4px);
+  }
+  65% {
+    transform: rotate(0deg) translateY(0);
+  }
+}
+
+@keyframes mascotBoxBreathe {
+  0%, 100% {
+    transform: scale(0.94);
+  }
+  33.33% {
+    transform: scale(1.08);
+  }
+  66.66% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes mascotHaloPulse {
+  0%, 100% {
+    transform: scale(0.84) rotate(0deg);
+    opacity: 0.75;
+  }
+  33.33% {
+    transform: scale(1.08) rotate(30deg);
+    opacity: 1;
+  }
+  66.66% {
+    transform: scale(1.08) rotate(60deg);
+    opacity: 0.95;
+  }
+}
+
+@keyframes sparkBurst {
+  0%, 100% {
+    transform: scale(0.75);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+}
+
+.font-outfit {
+  font-family: var(--font-outfit);
+}
+
+.mascot-idle {
+  transform-origin: 200px 330px;
+  animation: mascotIdleBody 3.6s ease-in-out infinite;
+}
+
+.mascot-arm-left {
+  transform-origin: 122px 214px;
+  animation: mascotArmSwayLeft 3.6s ease-in-out 0.25s infinite;
+}
+
+.mascot-arm-right {
+  transform-origin: 278px 214px;
+  animation: mascotArmSwayRight 3.6s ease-in-out 0.25s infinite;
+}
+
+.mascot-wink-pop {
+  transform-origin: 200px 330px;
+  animation: mascotSquashPop 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mascot-celebrate {
+  transform-origin: 200px 330px;
+  animation: mascotCelebrationHop 1.05s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.mascot-paused {
+  transform-origin: 200px 330px;
+  animation: mascotPausedRest 3.8s ease-in-out infinite;
+}
+
+.mascot-foot-tap {
+  transform-origin: 238px 344px;
+  animation: mascotFootTap 0.9s ease-in-out infinite;
+}
+
+.mascot-breathe-guide {
+  transform-origin: 200px 200px;
+  animation: mascotBoxBreathe 12s ease-in-out infinite;
+}
+
+.mascot-halo-guide {
+  transform-origin: 200px 200px;
+  animation: mascotHaloPulse 12s linear infinite;
+}
+
+.mascot-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sparkBurst 1.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-idle,
+  .mascot-arm-left,
+  .mascot-arm-right,
+  .mascot-wink-pop,
+  .mascot-celebrate,
+  .mascot-paused,
+  .mascot-foot-tap,
+  .mascot-breathe-guide,
+  .mascot-halo-guide,
+  .mascot-spark {
+    animation: none !important;
+  }
+}

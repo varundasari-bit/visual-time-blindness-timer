@@ -1,11 +1,24 @@
 import React from 'react';
-import { X, Palette, ArrowLeftRight, Volume2, RotateCcw, Check } from 'lucide-react';
+import {
+  X,
+  Palette,
+  ArrowLeftRight,
+  Volume2,
+  RotateCcw,
+  Check,
+  Repeat,
+} from 'lucide-react';
 import {
   AudioSettings,
+  DisplayMode,
+  FocusMode,
   GradientDirection,
   MascotBackdropId,
   ThemeSettings,
+  TunePreferences,
+  VesselType,
 } from '../types';
+import { SensoryControls } from './SensoryControls';
 import {
   GRADIENT_PRESETS,
   SURFACE_THEMES,
@@ -24,6 +37,26 @@ interface SettingsModalProps {
   onUpdateAudio: (next: AudioSettings) => void;
   backdropId: MascotBackdropId;
   onChangeBackdrop: (id: MascotBackdropId) => void;
+  displayMode: DisplayMode;
+  onChangeDisplayMode: (mode: DisplayMode) => void;
+  vesselType: VesselType;
+  onSelectVessel: (type: VesselType) => void;
+  keepAwakeEnabled: boolean;
+  wakeLockSupported: boolean;
+  onToggleKeepAwake: () => void;
+  alertsSupported: boolean;
+  alertsEnabled: boolean;
+  onToggleAlerts: () => void;
+  tunePrefs: TunePreferences;
+  onUpdateTunePrefs: (next: TunePreferences) => void;
+  onOpenStickerMode: () => void;
+  onExportSvg: () => void;
+  focusMode: FocusMode;
+  onChangeFocusMode: (mode: FocusMode) => void;
+  focusModeLocked: boolean;
+  intention: string;
+  onChangeIntention: (value: string) => void;
+  recentIntentions: string[];
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -35,6 +68,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateAudio,
   backdropId,
   onChangeBackdrop,
+  displayMode,
+  onChangeDisplayMode,
+  vesselType,
+  onSelectVessel,
+  keepAwakeEnabled,
+  wakeLockSupported,
+  onToggleKeepAwake,
+  alertsSupported,
+  alertsEnabled,
+  onToggleAlerts,
+  tunePrefs,
+  onUpdateTunePrefs,
+  onOpenStickerMode,
+  onExportSvg,
+  focusMode,
+  onChangeFocusMode,
+  focusModeLocked,
+  intention,
+  onChangeIntention,
+  recentIntentions,
 }) => {
   if (!open) return null;
 
@@ -95,6 +148,107 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+
+        {/* 0. Timer, Vessel, Display & Sensory Controls */}
+        <div className="space-y-2.5">
+          <span className="text-xs font-bold text-stone-700 dark:text-stone-200 block">
+            Timer Controls
+          </span>
+          <SensoryControls
+            audioSettings={audioSettings}
+            onUpdateAudio={onUpdateAudio}
+            displayMode={displayMode}
+            onChangeDisplayMode={onChangeDisplayMode}
+            vesselType={vesselType}
+            onSelectVessel={onSelectVessel}
+            keepAwakeEnabled={keepAwakeEnabled}
+            wakeLockSupported={wakeLockSupported}
+            onToggleKeepAwake={onToggleKeepAwake}
+            alertsSupported={alertsSupported}
+            alertsEnabled={alertsEnabled}
+            onToggleAlerts={onToggleAlerts}
+            tunePrefs={tunePrefs}
+            onUpdateTunePrefs={onUpdateTunePrefs}
+            onOpenStickerMode={onOpenStickerMode}
+            onExportSvg={onExportSvg}
+          />
+        </div>
+
+        {/* Intention Anchor + Focus Mode + Repeat Chips */}
+        <div className="space-y-3 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700/60 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="intention-anchor-input"
+              className="text-xs font-bold text-stone-700 dark:text-stone-200"
+            >
+              Intention Anchor
+            </label>
+
+            <div
+              className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-stone-800"
+              role="group"
+              aria-label="Focus mode"
+            >
+              {(
+                [
+                  { id: 'start-small', label: 'Start Small' },
+                  { id: 'focus-block', label: 'Focus Block' },
+                  { id: 'calm-reset', label: 'Calm Reset' },
+                ] as { id: FocusMode; label: string }[]
+              ).map((modeOpt) => (
+                <button
+                  key={modeOpt.id}
+                  id={`mode-${modeOpt.id}-btn`}
+                  type="button"
+                  disabled={focusModeLocked}
+                  onClick={() => {
+                    playTactileClick();
+                    onChangeFocusMode(modeOpt.id);
+                  }}
+                  className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${
+                    focusMode === modeOpt.id
+                      ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs'
+                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+                  }`}
+                >
+                  {modeOpt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <input
+            id="intention-anchor-input"
+            type="text"
+            value={intention}
+            onChange={(e) => onChangeIntention(e.target.value)}
+            placeholder="One thing I'm doing right now..."
+            maxLength={120}
+            className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+          />
+
+          {recentIntentions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-stone-400 dark:text-stone-500 flex items-center gap-1 mr-0.5">
+                <Repeat className="w-3 h-3" /> Repeat:
+              </span>
+              {recentIntentions.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => {
+                    playTactileClick();
+                    onChangeIntention(item);
+                  }}
+                  className="min-h-[32px] max-w-[200px] truncate px-2.5 py-1 rounded-lg text-xs font-medium bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-400 dark:hover:border-stone-500 transition-colors cursor-pointer"
+                  title={`Use "${item}"`}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* 1. Gradient Presets */}

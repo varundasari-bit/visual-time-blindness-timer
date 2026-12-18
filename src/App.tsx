@@ -8,25 +8,27 @@ import {
   Plus,
   Minus,
   HelpCircle,
-  Repeat,
   ArrowRight,
   Check,
   Sparkles,
   Maximize2,
-  Minimize2,
   Bookmark,
   Settings,
+  AlarmClock,
+  StickyNote,
+  BellRing,
+  GripHorizontal,
+  X,
 } from 'lucide-react';
 import { VisualTimerVessel } from './components/VisualTimerVessel';
 import { HourglassVessel } from './components/HourglassVessel';
 import { AtomicClockMascot } from './components/AtomicClockMascot';
 import { BACKDROP_OPTIONS } from './components/ScenicBackdrop';
 import { DurationInput } from './components/DurationInput';
-import { SensoryControls } from './components/SensoryControls';
 import { CalmMascot } from './components/CalmMascot';
-import { FocusJournal } from './components/FocusJournal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SettingsModal } from './components/SettingsModal';
+import { SimpleNotes } from './components/SimpleNotes';
 import {
   TimerPhase,
   VesselType,
@@ -82,7 +84,6 @@ const PAUSE_REASONS: PauseReason[] = [
 ];
 
 const QUICK_BLOCK_MINUTES = [5, 15, 25, 45];
-const PREP_SECONDS = 2 * 60; // 2m Ease-In
 const PACKUP_SECONDS = 5 * 60; // 5m Breathe / Wind-Down
 
 const STORAGE_VESSEL_KEY = 'vta_vessel_type';
@@ -205,8 +206,18 @@ export default function App() {
 
   const [showSettings, setShowSettings] = useState<boolean>(false);
   const [showADHDGuide, setShowADHDGuide] = useState<boolean>(false);
-  const [mobileTab, setMobileTab] = useState<'focus' | 'journal'>('focus');
+  const [activeSection, setActiveSection] = useState<'alarm' | 'notes'>('alarm');
+  const [alarmRinging, setAlarmRinging] = useState<boolean>(false);
   const [stickerMode, setStickerMode] = useState<boolean>(false);
+  const [stickerPos, setStickerPos] = useState<{ x: number; y: number }>({
+    x: 0,
+    y: 0,
+  });
+  const stickerDragRef = useRef<{
+    pointerId: number;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
   const [ctaAnticipation, setCtaAnticipation] = useState<boolean>(false);
 
   // Intention Anchor & Last 3 Recent Intentions
@@ -482,6 +493,7 @@ export default function App() {
     setIsRunning(false);
     setCurrentPhase('completed');
     setShowPauseAnchor(false);
+    setAlarmRinging(true);
     setTransitionBanner('Session complete — well anchored.');
 
     if (audioSettings.soundEnabled) {
@@ -512,25 +524,6 @@ export default function App() {
 
   const advancePhase = useCallback(
     (fromPhase: TimerPhase) => {
-      if (fromPhase === 'prep') {
-        const focusSecs = taskSeconds;
-        halfwayFiredRef.current = false;
-        setCurrentPhase('active');
-        setRemainingSeconds(focusSecs);
-        setTotalSecondsForPhase(focusSecs);
-        setTransitionBanner(
-          `Ease-In complete — flowing into ${formatHMS(taskSeconds)} Focus`
-        );
-        if (audioSettings.soundEnabled) {
-          playPhaseTransitionCue('active', audioSettings.volume);
-        }
-        sendGentleAlert(
-          'Ease-In Complete',
-          `Drifting smoothly into your ${formatHMS(taskSeconds)} focus block.`
-        );
-        return;
-      }
-
       if (fromPhase === 'active') {
         if (tunePrefs.flowPastZero && focusMode !== 'calm-reset') {
           setCurrentPhase('overtime');
@@ -654,6 +647,7 @@ export default function App() {
     if (overrideSeconds !== undefined) {
       setTaskSeconds(overrideSeconds);
     }
+    setAlarmRinging(false);
 
     if (audioSettings.soundEnabled) {
       playStartSound(audioSettings.volume);
@@ -680,11 +674,6 @@ export default function App() {
         setRemainingSeconds(PACKUP_SECONDS);
         setTotalSecondsForPhase(PACKUP_SECONDS);
         setTransitionBanner('5m Calm Reset — follow the 4-4-4 breathing halo.');
-      } else if (modeToUse === 'start-small') {
-        setCurrentPhase('prep');
-        setRemainingSeconds(PREP_SECONDS);
-        setTotalSecondsForPhase(PREP_SECONDS);
-        setTransitionBanner('2m Ease-In started — just one tiny step.');
       } else {
         setCurrentPhase('active');
         setRemainingSeconds(secsToUse);
@@ -713,8 +702,7 @@ export default function App() {
     setShowPauseAnchor(true);
   };
 
-  const { docPipContainer, openFloatingPiP, closeFloatingPiP } =
-    useFloatingSticker(
+  const { docPipContainer, openFloatingPiP } = useFloatingSticker(
       {
         vesselType,
         progress: currentProgress,
@@ -817,6 +805,7 @@ export default function App() {
   const handleSaveEarly = async () => {
     playTactileClick();
     setIsRunning(false);
+    setAlarmRinging(false);
     const loggedMins = Math.max(1, Math.round(elapsedSecondsRef.current / 60));
     await persistSession('partial');
     clearActiveSessionTracking();
@@ -834,6 +823,7 @@ export default function App() {
   const handleReset = () => {
     playTactileClick();
     setIsRunning(false);
+    setAlarmRinging(false);
     setShowPauseAnchor(false);
     setLoggedPauseReason(null);
     setTransitionBanner(null);
@@ -889,11 +879,52 @@ export default function App() {
 
   const handleEnterStickerMode = async () => {
     playTactileClick();
+    const isMobileLike =
+      (typeof window !== 'undefined' &&
+        window.matchMedia('(pointer: coarse)').matches) ||
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+    // On mobile, skip native PiP and show a simple draggable in-page widget.
+    if (isMobileLike) {
+      openMovableSticker();
+      return;
+    }
+
     const openedPiP = await openFloatingPiP();
-    if (!openedPiP || !docPipContainer) {
-      setStickerMode(true);
+    if (!openedPiP) {
+      openMovableSticker();
     }
   };
+
+  const openMovableSticker = () => {
+    const width = 190;
+    const height = 290;
+    const maxX = Math.max(8, window.innerWidth - width - 12);
+    const maxY = Math.max(8, window.innerHeight - height - 12);
+    setStickerPos({
+      x: Math.min(maxX, Math.max(8, window.innerWidth - width - 16)),
+      y: Math.min(maxY, Math.max(8, 84)),
+    });
+    setStickerMode(true);
+  };
+
+  const clampStickerPos = (x: number, y: number) => {
+    const width = 190;
+    const height = 290;
+    return {
+      x: Math.min(Math.max(8, window.innerWidth - width - 8), Math.max(8, x)),
+      y: Math.min(Math.max(8, window.innerHeight - height - 8), Math.max(8, y)),
+    };
+  };
+
+  useEffect(() => {
+    if (!stickerMode) return;
+    const onResize = () => {
+      setStickerPos((prev) => clampStickerPos(prev.x, prev.y));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [stickerMode]);
 
   const renderStickerVisual = (forPiP = false) => {
     if (vesselType === 'chronometer') {
@@ -957,43 +988,6 @@ export default function App() {
     Math.round(elapsedSecondsRef.current / 60)
   );
 
-  const visibleRecentChips = recentIntentions
-    .filter((item) => item.toLowerCase() !== intention.trim().toLowerCase())
-    .slice(0, 3);
-
-  // Full-Viewport Sticker-Only Fallback Screen
-  if (stickerMode) {
-    return (
-      <main
-        id="sticker-mode-screen"
-        style={{
-          backgroundColor: surfaceTokens.canvasBg,
-          color: surfaceTokens.textPrimary,
-        }}
-        className="min-h-screen w-full flex items-center justify-center p-4 relative antialiased select-none overflow-hidden transition-colors"
-      >
-        <button
-          id="exit-sticker-mode-btn"
-          type="button"
-          onClick={() => {
-            playTactileClick();
-            void closeFloatingPiP();
-            setStickerMode(false);
-          }}
-          className="fixed top-4 right-4 z-40 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-white/70 dark:bg-stone-900/70 backdrop-blur-md border border-stone-200/70 dark:border-stone-800/70 text-stone-500 dark:text-stone-400 opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
-          aria-label="Exit Sticker"
-          title="Exit Sticker"
-        >
-          <Minimize2 className="w-4 h-4" />
-        </button>
-
-        <div className="w-full max-w-[340px] flex items-center justify-center scale-105 sm:scale-115 transition-transform">
-          {renderStickerVisual(false)}
-        </div>
-      </main>
-    );
-  }
-
   return (
     <div
       style={{
@@ -1027,51 +1021,6 @@ export default function App() {
           >
             Visual Time Anchor
           </a>
-
-          {/* Zone 2: Mobile tab switcher */}
-          <nav
-            className="flex lg:hidden items-center gap-4 text-sm font-medium"
-            aria-label="Primary sections"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                playTactileClick();
-                setMobileTab('focus');
-              }}
-              style={{
-                textDecorationColor:
-                  mobileTab === 'focus' ? themeSettings.gradientStart : undefined,
-              }}
-              className={`min-h-[40px] px-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                mobileTab === 'focus'
-                  ? 'text-stone-900 dark:text-stone-100 font-semibold underline underline-offset-8 decoration-2'
-                  : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
-              }`}
-            >
-              Focus
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                playTactileClick();
-                setMobileTab('journal');
-              }}
-              style={{
-                textDecorationColor:
-                  mobileTab === 'journal'
-                    ? themeSettings.gradientStart
-                    : undefined,
-              }}
-              className={`min-h-[40px] px-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                mobileTab === 'journal'
-                  ? 'text-stone-900 dark:text-stone-100 font-semibold underline underline-offset-8 decoration-2'
-                  : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
-              }`}
-            >
-              Journal ({sessions.length})
-            </button>
-          </nav>
 
           {/* Zone 3: Install App + Settings + Guide */}
           <div className="flex items-center gap-2 shrink-0">
@@ -1107,6 +1056,57 @@ export default function App() {
 
       {/* Main Content Workspace */}
       <main className="w-full max-w-5xl mx-auto flex-1 px-4 sm:px-6 py-5 sm:py-6 space-y-4">
+        {/* Primary Section Switcher: Visual Alarm | Simple Notes */}
+        <nav
+          aria-label="Primary sections"
+          className="w-full grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-stone-100 dark:bg-stone-800/80 border border-stone-200/70 dark:border-stone-700/60"
+        >
+          <button
+            id="section-visual-alarm-tab"
+            type="button"
+            onClick={() => {
+              playTactileClick();
+              setActiveSection('alarm');
+            }}
+            style={
+              activeSection === 'alarm'
+                ? { background: accentGradient }
+                : undefined
+            }
+            aria-current={activeSection === 'alarm' ? 'page' : undefined}
+            className={`min-h-[42px] px-3 py-2 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+              activeSection === 'alarm'
+                ? 'text-white shadow-xs'
+                : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100'
+            }`}
+          >
+            <AlarmClock className="w-4 h-4" />
+            <span>Visual Alarm</span>
+          </button>
+          <button
+            id="section-simple-notes-tab"
+            type="button"
+            onClick={() => {
+              playTactileClick();
+              setActiveSection('notes');
+            }}
+            style={
+              activeSection === 'notes'
+                ? { background: accentGradient }
+                : undefined
+            }
+            aria-current={activeSection === 'notes' ? 'page' : undefined}
+            className={`min-h-[42px] px-3 py-2 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+              activeSection === 'notes'
+                ? 'text-white shadow-xs'
+                : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100'
+            }`}
+          >
+            <StickyNote className="w-4 h-4" />
+            <span>Simple Notes</span>
+          </button>
+        </nav>
+
         {/* Sensory Guide Drawer */}
         {showADHDGuide && (
           <div
@@ -1134,149 +1134,27 @@ export default function App() {
               </button>
             </div>
             <p className="text-stone-600 dark:text-stone-400 leading-relaxed">
-              Switch views anytime between <strong>Cylinder</strong>,{' '}
-              <strong>Hourglass</strong>, and <strong>Chronometer</strong>. Anchor
+              Use the <strong>Visual Alarm</strong> section for your countdown:
+              switch views between <strong>Cylinder</strong>,{' '}
+              <strong>Hourglass</strong>, and <strong>Chronometer</strong>, anchor
               one intention, pick <strong>Start Small</strong>,{' '}
               <strong>Focus Block</strong>, or <strong>Calm Reset</strong>, type{' '}
               <code>hh:mm:ss</code> (or drag the Chronometer dial rim 1–60m), and tap{' '}
-              <strong>OK</strong>. Everything works 100% offline.
+              <strong>OK</strong>. The timer only starts when you press Begin or OK.
+              Jot quick thoughts in <strong>Simple Notes</strong>; everything works
+              100% offline.
             </p>
           </div>
         )}
 
-        {/* Sensory & View Switcher Controls Bar */}
-        <SensoryControls
-          audioSettings={audioSettings}
-          onUpdateAudio={(next) => {
-            setAudioSettings(next);
-            setTunePrefs((prev) => ({
-              ...prev,
-              gentleChimes: next.soundEnabled,
-              halfwayCue: next.halfwayCueEnabled,
-              mechanicalTick: next.mechanicalTickEnabled,
-            }));
-          }}
-          displayMode={displayMode}
-          onChangeDisplayMode={setDisplayMode}
-          vesselType={vesselType}
-          onSelectVessel={setVesselType}
-          keepAwakeEnabled={keepAwakeEnabled}
-          wakeLockSupported={wakeLockSupported}
-          onToggleKeepAwake={() => setKeepAwakeEnabled((v) => !v)}
-          alertsSupported={alertsSupported}
-          alertsEnabled={alertsEnabled}
-          onToggleAlerts={() => void toggleAlerts()}
-          tunePrefs={tunePrefs}
-          onUpdateTunePrefs={(next) => {
-            setTunePrefs(next);
-            setAudioSettings((prev) => ({
-              ...prev,
-              soundEnabled: next.gentleChimes,
-              halfwayCueEnabled: next.halfwayCue,
-              mechanicalTickEnabled: next.mechanicalTick,
-            }));
-          }}
-          onOpenStickerMode={() => void handleEnterStickerMode()}
-          onExportSvg={handleExportSvg}
-        />
-
-        {/* Responsive 2-Column Workspace */}
+        {/* Visual Alarm Section — keeps core timer mounted when switching sections */}
+        <div
+          id="visual-alarm-section"
+          className={activeSection === 'alarm' ? 'space-y-4' : 'hidden'}
+        >
+        {/* Core Timer Workspace (controls now live in Settings) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left / Primary Focus Stage */}
-          <div
-            className={`lg:col-span-7 space-y-4 ${
-              mobileTab === 'focus' ? 'block' : 'hidden lg:block'
-            }`}
-          >
-            {/* 1-Line Intention Anchor + Last 3 Repeat Chips + 3 Focus Modes */}
-            <div
-              style={{
-                backgroundColor: surfaceTokens.cardBg,
-                borderColor: surfaceTokens.border,
-              }}
-              className="w-full rounded-2xl p-4 border shadow-xs space-y-3"
-            >
-              {/* 3 Focus Mode Selector */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label
-                  htmlFor="intention-anchor-input"
-                  className="text-xs font-semibold text-stone-600 dark:text-stone-300"
-                >
-                  Intention Anchor
-                </label>
-
-                <div
-                  className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-stone-800"
-                  role="group"
-                  aria-label="Focus mode"
-                >
-                  {(
-                    [
-                      { id: 'start-small', label: 'Start Small' },
-                      { id: 'focus-block', label: 'Focus Block' },
-                      { id: 'calm-reset', label: 'Calm Reset' },
-                    ] as { id: FocusMode; label: string }[]
-                  ).map((modeOpt) => (
-                    <button
-                      key={modeOpt.id}
-                      id={`mode-${modeOpt.id}-btn`}
-                      type="button"
-                      disabled={
-                        isRunning ||
-                        (currentPhase !== 'idle' &&
-                          currentPhase !== 'completed')
-                      }
-                      onClick={() => {
-                        playTactileClick();
-                        setFocusMode(modeOpt.id);
-                      }}
-                      className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${
-                        focusMode === modeOpt.id
-                          ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-white shadow-xs'
-                          : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-                      }`}
-                    >
-                      {modeOpt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <input
-                id="intention-anchor-input"
-                type="text"
-                value={intention}
-                onChange={(e) => setIntention(e.target.value)}
-                placeholder="One thing I'm doing right now..."
-                maxLength={120}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/70 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
-              />
-
-              {/* Last 3 Used Intentions 1-Tap Repeat Row */}
-              {visibleRecentChips.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-stone-400 dark:text-stone-500 flex items-center gap-1 mr-0.5">
-                    <Repeat className="w-3 h-3" /> Repeat:
-                  </span>
-                  {visibleRecentChips.map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => {
-                        playTactileClick();
-                        setIntention(item);
-                      }}
-                      className="min-h-[32px] max-w-[200px] truncate px-2.5 py-1 rounded-lg text-xs font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-stone-400 dark:hover:border-stone-500 transition-colors cursor-pointer"
-                      title={`Use "${item}"`}
-                    >
-                      {item}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Main Visual Timer Stage Card */}
+          <div className="lg:col-span-12 w-full max-w-3xl mx-auto space-y-4">
             <section
               id="main-timer-widget"
               style={{
@@ -1490,9 +1368,7 @@ export default function App() {
                     <Play className="w-4 h-4 fill-current" />
                     <span>
                       {currentPhase === 'idle'
-                        ? focusMode === 'start-small'
-                          ? 'Begin 2m Ease-In'
-                          : focusMode === 'calm-reset'
+                        ? focusMode === 'calm-reset'
                           ? 'Begin 5m Calm Reset'
                           : 'Begin Focus'
                         : currentPhase === 'completed'
@@ -1694,28 +1570,100 @@ export default function App() {
             </section>
           </div>
 
-          {/* Right / Gentle Session Journal & Pattern Note */}
-          <div
-            className={`lg:col-span-5 ${
-              mobileTab === 'journal' ? 'block' : 'hidden lg:block'
-            }`}
-          >
-            <FocusJournal
-              sessions={sessions}
-              isOnline={isOnline}
-              pendingCount={pendingCount}
-              isSyncing={isSyncing}
-              onSyncNow={() => void runSync()}
-              onDeleteSession={(id) => void handleDeleteSession(id)}
-              onClearAllSessions={() => void handleClearAllSessions()}
-              onReuseIntention={(text) => {
-                setIntention(text);
-                setMobileTab('focus');
-              }}
-            />
-          </div>
+        </div>
+        </div>
+
+        {/* Simple Notes Section — local extension, never starts the timer */}
+        <div
+          id="simple-notes-panel"
+          className={activeSection === 'notes' ? 'block' : 'hidden'}
+        >
+          <SimpleNotes
+            accentGradient={accentGradient}
+            cardBg={surfaceTokens.cardBg}
+            borderColor={surfaceTokens.border}
+          />
         </div>
       </main>
+
+      {/* Movable Sticker Widget — simple draggable floating timer for mobile/fallback */}
+      {stickerMode && (
+        <div
+          id="movable-sticker-widget"
+          style={{
+            left: stickerPos.x,
+            top: stickerPos.y,
+            width: 190,
+            backgroundColor: surfaceTokens.cardBg,
+            borderColor: surfaceTokens.border,
+          }}
+          className="fixed z-40 rounded-2xl border shadow-2xl p-1.5 select-none"
+        >
+          <div
+            id="movable-sticker-drag-handle"
+            onPointerDown={(e) => {
+              if (e.pointerType === 'mouse' && e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              stickerDragRef.current = {
+                pointerId: e.pointerId,
+                offsetX: e.clientX - stickerPos.x,
+                offsetY: e.clientY - stickerPos.y,
+              };
+            }}
+            onPointerMove={(e) => {
+              const drag = stickerDragRef.current;
+              if (!drag || drag.pointerId !== e.pointerId) return;
+              setStickerPos(
+                clampStickerPos(
+                  e.clientX - drag.offsetX,
+                  e.clientY - drag.offsetY
+                )
+              );
+            }}
+            onPointerUp={(e) => {
+              if (stickerDragRef.current?.pointerId !== e.pointerId) return;
+              stickerDragRef.current = null;
+              try {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              } catch {
+                // ignore
+              }
+            }}
+            onPointerCancel={(e) => {
+              if (stickerDragRef.current?.pointerId === e.pointerId) {
+                stickerDragRef.current = null;
+              }
+            }}
+            className="flex items-center justify-between gap-2 px-1.5 pb-1 cursor-grab active:cursor-grabbing touch-none"
+            title="Drag to move widget"
+          >
+            <span className="text-[10px] font-semibold text-stone-500 dark:text-stone-400 flex items-center gap-1">
+              <GripHorizontal className="w-3.5 h-3.5" />
+              Drag timer
+            </span>
+            <button
+              id="exit-sticker-mode-btn"
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => {
+                playTactileClick();
+                setStickerMode(false);
+              }}
+              aria-label="Close floating timer widget"
+              title="Close floating timer"
+              className="min-h-[28px] min-w-[28px] rounded-lg flex items-center justify-center text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="w-full rounded-xl overflow-hidden flex items-center justify-center bg-stone-50/50 dark:bg-stone-800/40">
+            <div style={{ width: 212, zoom: 0.8 }}>
+              {renderStickerVisual(false)}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Calm Bottom-Left OfflineIndicator Banner */}
       {(!isOnline || pendingCount > 0) && (
@@ -1727,6 +1675,56 @@ export default function App() {
           <span>{isOnline ? 'Syncing offline changes' : 'Offline Mode'}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono tabular-nums">{pendingCount} queued</span>
+        </div>
+      )}
+
+      {/* Visual Alarm Ringing Overlay — one-shot, only after a user-started timer finishes */}
+      {alarmRinging && (
+        <div
+          id="visual-alarm-overlay"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Visual alarm ringing"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm"
+        >
+          <div
+            style={{ backgroundColor: surfaceTokens.cardBg, borderColor: surfaceTokens.border }}
+            className="w-full max-w-sm rounded-3xl border p-6 text-center space-y-4 shadow-2xl"
+          >
+            <div className="flex justify-center">
+              <span
+                style={{ background: accentGradient }}
+                className="w-16 h-16 rounded-2xl text-white flex items-center justify-center animate-pulse"
+              >
+                <BellRing className="w-8 h-8" />
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-extrabold text-stone-900 dark:text-stone-100">
+                Time&apos;s up
+              </h2>
+              <p className="text-sm text-stone-600 dark:text-stone-300">
+                {intention.trim()
+                  ? `“${intention.trim()}”`
+                  : 'Your visual alarm finished.'}
+              </p>
+              <p className="text-xs text-stone-400 dark:text-stone-500">
+                Ringing stops when you dismiss it.
+              </p>
+            </div>
+            <button
+              id="dismiss-alarm-btn"
+              type="button"
+              onClick={() => {
+                playTactileClick();
+                setAlarmRinging(false);
+              }}
+              style={{ background: accentGradient }}
+              className="w-full min-h-[48px] rounded-2xl text-white font-bold text-sm hover:brightness-105 active:brightness-95 transition-all cursor-pointer"
+            >
+              Dismiss Alarm
+            </button>
+          </div>
         </div>
       )}
 
@@ -1747,6 +1745,41 @@ export default function App() {
         }}
         backdropId={backdropId}
         onChangeBackdrop={setBackdropId}
+        displayMode={displayMode}
+        onChangeDisplayMode={setDisplayMode}
+        vesselType={vesselType}
+        onSelectVessel={setVesselType}
+        keepAwakeEnabled={keepAwakeEnabled}
+        wakeLockSupported={wakeLockSupported}
+        onToggleKeepAwake={() => setKeepAwakeEnabled((v) => !v)}
+        alertsSupported={alertsSupported}
+        alertsEnabled={alertsEnabled}
+        onToggleAlerts={() => void toggleAlerts()}
+        tunePrefs={tunePrefs}
+        onUpdateTunePrefs={(next) => {
+          setTunePrefs(next);
+          setAudioSettings((prev) => ({
+            ...prev,
+            soundEnabled: next.gentleChimes,
+            halfwayCueEnabled: next.halfwayCue,
+            mechanicalTickEnabled: next.mechanicalTick,
+          }));
+        }}
+        onOpenStickerMode={() => void handleEnterStickerMode()}
+        onExportSvg={handleExportSvg}
+        focusMode={focusMode}
+        onChangeFocusMode={setFocusMode}
+        focusModeLocked={
+          isRunning ||
+          (currentPhase !== 'idle' && currentPhase !== 'completed')
+        }
+        intention={intention}
+        onChangeIntention={setIntention}
+        recentIntentions={recentIntentions
+          .filter(
+            (item) => item.toLowerCase() !== intention.trim().toLowerCase()
+          )
+          .slice(0, 3)}
       />
     </div>
   );

@@ -521,6 +521,15 @@ export function useFloatingSticker(
     };
   }, [closeFloatingPiP]);
 
+  const maximizeFloatingPiP = useCallback(async () => {
+    await closeFloatingPiP();
+    try {
+      window.focus();
+    } catch {
+      // ignore
+    }
+  }, [closeFloatingPiP]);
+
   const openFloatingPiP = useCallback(async () => {
     // 1. Desktop Chrome/Edge: Document Picture-in-Picture with live React Portal (~268x268)
     const docPiP = (
@@ -591,7 +600,17 @@ export function useFloatingSticker(
       }
     }
 
-    // 2. Mobile / Safari / Chromium Fallback: 400x400 Canvas -> MediaStream -> Video PiP
+    // 2. Mobile browsers: use the in-tab sticker minimize mode instead of a
+    // non-interactive canvas video PiP window.
+    const isMobileLike =
+      (typeof window !== 'undefined' &&
+        window.matchMedia('(pointer: coarse)').matches) ||
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    if (isMobileLike) {
+      return false;
+    }
+
+    // 3. Desktop Safari / Chromium Fallback: 400x400 Canvas -> MediaStream -> Video PiP
     if (!canvasRef.current) {
       const c = document.createElement('canvas');
       c.width = 400;
@@ -657,5 +676,6 @@ export function useFloatingSticker(
     docPipContainer,
     openFloatingPiP,
     closeFloatingPiP,
+    maximizeFloatingPiP,
   };
 }

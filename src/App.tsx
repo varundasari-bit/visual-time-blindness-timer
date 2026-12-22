@@ -702,7 +702,8 @@ export default function App() {
     setShowPauseAnchor(true);
   };
 
-  const { docPipContainer, openFloatingPiP } = useFloatingSticker(
+  const { docPipContainer, openFloatingPiP, maximizeFloatingPiP } =
+    useFloatingSticker(
       {
         vesselType,
         progress: currentProgress,
@@ -879,20 +880,27 @@ export default function App() {
 
   const handleEnterStickerMode = async () => {
     playTactileClick();
-    const isMobileLike =
-      (typeof window !== 'undefined' &&
-        window.matchMedia('(pointer: coarse)').matches) ||
-      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    setShowSettings(false);
 
-    // On mobile, skip native PiP and show a simple draggable in-page widget.
-    if (isMobileLike) {
-      openMovableSticker();
-      return;
-    }
-
+    // Desktop Chromium: always-on-top interactive Document PiP window.
+    // Mobile / unsupported browsers: minimize the whole app into the in-tab sticker.
     const openedPiP = await openFloatingPiP();
     if (!openedPiP) {
       openMovableSticker();
+    }
+  };
+
+  const exitStickerMode = () => {
+    setStickerMode(false);
+    try {
+      const historyState = window.history.state as
+        | { vtaStickerMinimized?: boolean }
+        | null;
+      if (historyState?.vtaStickerMinimized) {
+        window.history.back();
+      }
+    } catch {
+      // ignore
     }
   };
 
@@ -924,6 +932,26 @@ export default function App() {
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
+  }, [stickerMode]);
+
+  // In-tab minimize: Android/browser Back restores the full app instead of
+  // leaving or closing the webapp while the sticker is active.
+  useEffect(() => {
+    if (!stickerMode) return;
+    try {
+      window.history.pushState(
+        {
+          ...(window.history.state as Record<string, unknown> | null),
+          vtaStickerMinimized: true,
+        },
+        ''
+      );
+    } catch {
+      // ignore history restrictions
+    }
+    const onPopState = () => setStickerMode(false);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, [stickerMode]);
 
   const renderStickerVisual = (forPiP = false) => {
@@ -999,8 +1027,22 @@ export default function App() {
       {/* Document Picture-in-Picture React Portal (~268x268 Always-On-Top Interactive Sticker) */}
       {docPipContainer &&
         createPortal(
-          <div className="w-full h-full flex items-center justify-center p-2">
+          <div className="relative w-full h-full flex items-center justify-center p-2">
             {renderStickerVisual(true)}
+            <button
+              id="maximize-pip-sticker-btn"
+              type="button"
+              onClick={() => {
+                playTactileClick();
+                setStickerMode(false);
+                void maximizeFloatingPiP();
+              }}
+              aria-label="Maximize to full web app"
+              title="Maximize to full web app"
+              className="absolute top-1 right-1 min-h-[30px] min-w-[30px] rounded-lg flex items-center justify-center bg-white/90 text-stone-700 hover:bg-white border border-stone-200 shadow-sm cursor-pointer"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
           </div>,
           docPipContainer
         )}
@@ -1011,7 +1053,10 @@ export default function App() {
           backgroundColor: surfaceTokens.headerBg,
           borderColor: surfaceTokens.border,
         }}
-        className="w-full border-b backdrop-blur-md sticky top-0 z-30 transition-colors"
+        aria-hidden={stickerMode || undefined}
+        className={`w-full border-b backdrop-blur-md sticky top-0 z-30 transition-colors ${
+          stickerMode ? 'hidden' : ''
+        }`}
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Single wordmark */}
@@ -1055,7 +1100,12 @@ export default function App() {
       </header>
 
       {/* Main Content Workspace */}
-      <main className="w-full max-w-5xl mx-auto flex-1 px-4 sm:px-6 py-5 sm:py-6 space-y-4">
+      <main
+        aria-hidden={stickerMode || undefined}
+        className={`w-full max-w-5xl mx-auto flex-1 px-4 sm:px-6 py-5 sm:py-6 space-y-4 ${
+          stickerMode ? 'hidden' : ''
+        }`}
+      >
         {/* Primary Section Switcher: Visual Alarm | Simple Notes */}
         <nav
           aria-label="Primary sections"
@@ -1187,7 +1237,7 @@ export default function App() {
                     type="button"
                     onClick={() => void handleEnterStickerMode()}
                     className="min-h-[38px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-200 transition-colors cursor-pointer whitespace-nowrap"
-                    title="Float as an always-on-top Sticker or view Sticker-Only mode"
+                    title="Minimize to a floating Sticker; maximize anytime to restore the full app"
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
                     <span>Sticker</span>
@@ -1639,22 +1689,38 @@ export default function App() {
           >
             <span className="text-[10px] font-semibold text-stone-500 dark:text-stone-400 flex items-center gap-1">
               <GripHorizontal className="w-3.5 h-3.5" />
-              Drag timer
+              Drag sticker
             </span>
-            <button
-              id="exit-sticker-mode-btn"
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => {
-                playTactileClick();
-                setStickerMode(false);
-              }}
-              aria-label="Close floating timer widget"
-              title="Close floating timer"
-              className="min-h-[28px] min-w-[28px] rounded-lg flex items-center justify-center text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-0.5">
+              <button
+                id="maximize-sticker-btn"
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => {
+                  playTactileClick();
+                  exitStickerMode();
+                }}
+                aria-label="Maximize to full web app"
+                title="Maximize to full web app"
+                className="min-h-[30px] min-w-[30px] rounded-lg flex items-center justify-center text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                id="exit-sticker-mode-btn"
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => {
+                  playTactileClick();
+                  exitStickerMode();
+                }}
+                aria-label="Close sticker and restore full web app"
+                title="Close sticker and restore full web app"
+                className="min-h-[30px] min-w-[30px] rounded-lg flex items-center justify-center text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           <div className="w-full rounded-xl overflow-hidden flex items-center justify-center bg-stone-50/50 dark:bg-stone-800/40">
@@ -1666,7 +1732,7 @@ export default function App() {
       )}
 
       {/* Calm Bottom-Left OfflineIndicator Banner */}
-      {(!isOnline || pendingCount > 0) && (
+      {!stickerMode && (!isOnline || pendingCount > 0) && (
         <div
           id="offline-indicator"
           role="status"
